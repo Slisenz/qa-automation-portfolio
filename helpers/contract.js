@@ -1,4 +1,5 @@
-import { clickTabByText, fillAnyField, selectDropdownValue, verifyStageChanged, waitForLoadingToDisappear } from './common';
+import { clickTabByText, verifyStageChanged, waitForLoadingToDisappear } from './ui';
+import { fillAnyField, selectDropdownValue } from './fields';
 import { dealsLocators } from "./deals";
 
 /**
@@ -17,18 +18,19 @@ export async function createContract(page, contractData) {
     return page.locator('.page-header-container label[data-item-marker="Договор"]').textContent();
 }
 
+/** @param {import('@playwright/test').Page} page @param {Record<string, string>} contractData */
 export async function createContractFromOpportunity(page, contractData) {
     await page.getByText('Действия').click();
     await page.getByText('Создать договор').click();
     await fillAnyField(page, 'Коммерческий договор', 'Договор');
     await page.locator('[data-item-marker="CreateButton"]').click();
-    let numContract;
-    numContract = await createContract(page, contractData);
+    const numContract = await createContract(page, contractData);
     await waitForLoadingToDisappear(page);
-    await page.getByText('Закрыть').first().click();
+    await page.getByText('Закрыть', { exact: true }).filter({ visible: true }).click();
     return numContract;
 }
 
+/** @param {import('@playwright/test').Page} page @param {string} contactName */
 export async function checkAndFillOwner(page, contactName) {
     const ownerLocator = page.locator('[id="ContactPageV2SmLeadershipLookupEdit-wrap"]');
     const ownerName = await ownerLocator.innerText();
@@ -65,25 +67,10 @@ export async function fillContractData(page, fieldName, value) {
  */
 export async function activateContract(page) {
     await clickTabByText(page, 'Обсуждение условий');
-    await waitForLoadingToDisappear(page);
-    await verifyStageChanged(page, false,'Обсуждение условий');
+    await verifyStageChanged(page, undefined, 'Обсуждение условий');
     await clickTabByText(page, 'Заключение');
-    await waitForLoadingToDisappear(page);
-    await verifyStageChanged(page, false,'Заключение');
+    await verifyStageChanged(page, 'Обсуждение условий', 'Заключение');
     await clickTabByText(page, 'Активен');
-    try {
-        await page.locator('li.menu-item[data-item-marker="Активен"]').click({timeout: 3000});
-    } catch (e){
-        const stage = await page.locator('[class*="stage-item stage-not-passed stage-enabled"]')
-        const text = await stage.textContent();
-        switch (text) {
-            case 'Заключение':
-                await clickTabByText(page, 'Заключение');
-            case 'Активен':
-                await clickTabByText(page, 'Активен');
-                page.locator('li.menu-item[data-item-marker="Активен"]').click({timeout: 3000});
-        }
-
-    }
-
+    await page.locator('li.menu-item[data-item-marker="Активен"]').click();
+    await verifyStageChanged(page, 'Заключение', 'Активен');
 }

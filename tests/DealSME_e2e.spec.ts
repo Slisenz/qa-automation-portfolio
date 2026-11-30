@@ -1,14 +1,16 @@
 import { test } from '@playwright/test';
 import env from '../helpers/env';
-import { authLocators, goToWorkspace, loginAsUser, logoutAsUser, openElement, resetUserDefaultSettings } from '../helpers/auth';
+import { authLocators, goToWorkspace, loginAsUser, logoutAsUser, resetUserDefaultSettings } from '../helpers/auth';
 import { createDeal, goToVoronkaSME } from '../helpers/deals';
-import { changeAnyFieldInRegister, fastFilterSearch, generateUserData, getDateNow } from '../helpers/common';
+import { changeAnyFieldInRegister, fastFilterSearch, openElement } from '../helpers/registry';
+import { generateUserData, getDateNow } from '../helpers/testData';
 import { createNewAccount, generatePaymentData } from "../helpers/account";
 import { createBrand } from "../helpers/brand";
 import { checkAndFillOwner, createContractFromOpportunity } from "../helpers/contract";
 import { createRestaurantFromDeal } from "../helpers/restoraunt";
 
 test('Test Case 284438: Пользователь проходит воронку сделки с типом стадийной модели SME', async ({ page }) => {
+  test.setTimeout(180_000);
   env.assertConfigured();
 
   const date = Date.now();
@@ -128,7 +130,7 @@ test('Test Case 284438: Пользователь проходит воронку
   await test.step('Проверка руководителя', async () => {
     await goToWorkspace(page, authLocators.workSpaceB2b, authLocators.contactInB2b);
     await fastFilterSearch(page, 'ФИО', opportunityData['Контакт']);
-    await openElement(page);
+    await openElement(page, opportunityData['Контакт']);
     await checkAndFillOwner(page, env.variables.leaderContactName);
   });
 
@@ -172,7 +174,7 @@ test('Test Case 284438: Пользователь проходит воронку
   await test.step('Открываем карточку сделки', async () => {
     await goToWorkspace(page, authLocators.workSpaceB2b, authLocators.dealInB2b);
     await fastFilterSearch(page, 'Название', opportunityData['Название']);
-    await openElement(page);
+    await openElement(page, opportunityData['Название']);
   });
 
   await test.step('Основной ТК - проверяем воронку сделки', async () => {

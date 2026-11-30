@@ -7,6 +7,7 @@
   "scripts": {
     "test": "playwright test",
     "test:list": "playwright test --list",
+    "test:helpers": "playwright test --config playwright.helpers.config.ts",
     "typecheck": "tsc --noEmit",
     "report": "playwright show-report"
   },

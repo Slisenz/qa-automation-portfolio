@@ -10,6 +10,7 @@ const requiredKeys = [
     'CRM_TEST_CONTRAGENT_KPP',
 ];
 
+/** @param {string} key */
 function readSetting(key) {
     const value = process.env[key];
     if (!value?.trim()) throw new Error(`Заполните параметр тестового стенда: ${key}`);

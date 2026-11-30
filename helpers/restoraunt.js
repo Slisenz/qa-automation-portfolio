@@ -1,4 +1,4 @@
-import { fillAnyField } from './common';
+import { fillAnyField } from './fields';
 import { dealsLocators } from "./deals";
 
 export const restLocators = {

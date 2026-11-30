@@ -1,18 +1,17 @@
-import { createAndFillDeepFilter, fillAnyField, selectDropdownValue } from "./common";
+import { createAndFillDeepFilter } from './registry';
+import { fillAnyField, selectDropdownValue, setCheckboxValue } from './fields';
 
 export const constructorLocators = {
-    addButton: '//*[@id="SmActionBuilderSectionSeparateModeAddRecordButtonButton-textEl" and text()="Добавить"]',
-    nameFieldInput: '//*[@id="SmActionBuilderPageSmNameTextEdit-el"]',
-    typeFieldInput: '//*[@id="SmActionBuilderPageSmTypeComboBoxEdit-el"]',
-    actionTypeFieldInput: '//*[@id="SmActionBuilderPageSmEventTypeComboBoxEdit-el"]',
-    objectFieldInput: '//*[@id="SmActionBuilderPageSmObjectComboBoxEdit-el"]',
-    actionFieldInput: '//*[@id="SmActionBuilderPageSmEventComboBoxEdit-el"]',
-    activeCheckbox: '//*[@id="SmActionBuilderPageSmIsActiveCheckBoxEdit-el"]',
-    textFieldFilter: '//*[@class="filteredit-rule-right-wrapper"]//*[@class="base-edit-input ts-box-sizing"]',
-    searchFieldCompleteField: '//*[@id="SmColumnForFillActionBuilderPageSmColumnTextEdit-right-icon-wrapper" and @class="base-edit-right-icon-wrapper"]',
+    addButton: '#SmActionBuilderSectionSeparateModeAddRecordButtonButton-textEl',
+    nameFieldInput: '[id="SmActionBuilderPageSmNameTextEdit-el"]',
+    typeFieldInput: '[id="SmActionBuilderPageSmTypeComboBoxEdit-el"]',
+    actionTypeFieldInput: '[id="SmActionBuilderPageSmEventTypeComboBoxEdit-el"]',
+    objectFieldInput: '[id="SmActionBuilderPageSmObjectComboBoxEdit-el"]',
+    actionFieldInput: '[id="SmActionBuilderPageSmEventComboBoxEdit-el"]',
+    activeCheckbox: '[id="SmActionBuilderPageSmIsActiveCheckBoxEdit-el"]',
+    searchFieldCompleteField: '#SmColumnForFillActionBuilderPageSmColumnTextEdit-right-icon-wrapper',
     relatedRecordFieldLookup: '[id="SmActionBuilderPageSmColumnCaptionLinkEntryTextEdit-right-icon-wrapper"]',
-    structureExplorerSearchInput: '//input[@placeholder="Поиск"]',
-    structureExplorerSelectButton: '//button[contains(@class, "selectBtn") and normalize-space(.)="Выбрать"]',
+    structureExplorerSearchInput: 'input[placeholder="Поиск"]',
 };
 
 /**
@@ -20,28 +19,34 @@ export const constructorLocators = {
  *
  * @param {import('playwright').Page} page - объект страницы Playwright.
  * @param {string} fieldName - данные конструктора, содержащие поле fieldName.
+ * @param {string | string[]} value
  */
 export async function fillChangeFieldDetail(page, fieldName, value){
     await page.locator('.ts-controlgroup').filter({ hasText: 'Поля для заполнения' })
         .locator('[data-item-marker="AddRecordButton"]').click();
     await page.locator(constructorLocators.searchFieldCompleteField).click();
     const fieldType = await chooseFieldInStructureExplorer(page, fieldName);
-    if (fieldType.includes('string')) {
-        await fillAnyField(page, 'Значение (Строка)', value);
-    } else if (fieldType.includes('lookup')) {
-        if (Array.isArray(value)) {
-            await fillAnyField(page, 'Тип выбора значения справочника', 'Выбрать из объекта');
-            await fillRelatedObject(page, value);
-        } else {
+    if (!fieldType) throw new Error(`Не удалось определить тип поля «${fieldName}»`);
+
+    if (fieldType.includes('lookup') && Array.isArray(value)) {
+        await fillAnyField(page, 'Тип выбора значения справочника', 'Выбрать из объекта');
+        await fillRelatedObject(page, value);
+    } else {
+        if (Array.isArray(value)) throw new Error(`Для поля «${fieldName}» ожидалось одиночное значение`);
+        if (fieldType.includes('string')) {
+            await fillAnyField(page, 'Значение (Строка)', value);
+        } else if (fieldType.includes('lookup')) {
             await fillAnyField(page, 'Тип выбора значения справочника', 'Указать значение');
             await fillAnyField(page, 'Значение (справочное)', value);
+        } else if (fieldType.includes('date')) {
+            await fillAnyField(page, 'Отложить на (мин.)', value);
+        } else if (fieldType.includes('integer')) {
+            await fillAnyField(page, 'Значение (Число)', value);
+        } else if (fieldType.includes('boolean')) {
+            await setCheckboxValue(page.locator('[id*="Boolean"] input'), value);
+        } else {
+            throw new Error(`Неподдерживаемый тип поля «${fieldName}»: ${fieldType}`);
         }
-    } else if (fieldType.includes('date')) {
-        await fillAnyField(page, 'Отложить на (мин.)', value);
-    } else if (fieldType.includes('integer')) {
-        await fillAnyField(page, 'Значение (Число)', value);
-    } else if (fieldType.includes('boolean')) {
-        await page.locator('[id*="Boolean"] input').click();
     }
     await page.getByText('Сохранить').click();
     await page.getByText('Закрыть').click();
@@ -69,27 +74,19 @@ export async function addRecordInStructureExplorer(page, fieldName) {
  * @returns {Promise<string | null>} Тип выбранного поля, если он указан в интерфейсе.
  */
 export async function chooseFieldInStructureExplorer(page, fieldName, skipSave) {
-    await page.locator(constructorLocators.structureExplorerSearchInput).click();
-    await page.locator(constructorLocators.structureExplorerSearchInput).fill(fieldName);
-    await page.locator(constructorLocators.structureExplorerSearchInput).press('Backspace');
-
-    const modal = page.locator('mat-dialog-container');
+    const modal = page.locator('mat-dialog-container').filter({ visible: true });
+    await modal.locator(constructorLocators.structureExplorerSearchInput).fill(fieldName);
     const item = modal.getByText(fieldName, { exact: true });
-    const caption = item.locator('..');   // .structure-explorer-item-ct
-    let captionName;
-    try {
-         captionName = await caption
-            .locator('mat-icon[data-mat-icon-name]')
-            .first()
-            .getAttribute('data-mat-icon-name', {timeout: 500});
-    } catch {
-        captionName = null;
-    }
+    await item.waitFor({ state: 'visible' });
+    const icons = item.locator('..').locator('mat-icon[data-mat-icon-name]');
+    const captionName = await icons.evaluateAll(elements => elements.length === 1
+        ? elements[0].getAttribute('data-mat-icon-name')
+        : null);
 
     await item.click();
 
     if (!skipSave) {
-        await page.locator(constructorLocators.structureExplorerSelectButton).click();
+        await modal.getByRole('button', { name: 'Выбрать', exact: true }).click();
     }
     return captionName;
 }
@@ -115,13 +112,12 @@ export async function createActionBuilder(page, actionBuilderData) {
     }
 
     await page.locator(constructorLocators.addButton).click();
-    await page.locator(constructorLocators.nameFieldInput).click();
-    await page.locator(constructorLocators.nameFieldInput).pressSequentially(actionBuilderData.name);
+    await page.locator(constructorLocators.nameFieldInput).fill(actionBuilderData.name);
     await selectDropdownValue(page, constructorLocators.typeFieldInput, actionBuilderData.type);
     await selectDropdownValue(page, constructorLocators.actionFieldInput, actionBuilderData.action);
     await selectDropdownValue(page, constructorLocators.objectFieldInput, actionBuilderData.object);
     await selectDropdownValue(page, constructorLocators.actionTypeFieldInput, actionBuilderData.actionType);
-    await page.locator(constructorLocators.activeCheckbox).click();
+    await page.locator(constructorLocators.activeCheckbox).check();
     for (const [field, value]  of Object.entries(actionBuilderData.filters)) {
         await createAndFillDeepFilter(page, field, value);
     }

@@ -1,22 +1,28 @@
-import { changeAnyFieldInRegister, clearAllFilters, clickTabByText, fillAnyField, fillField, fillFieldByType, getRandomIndex, openRecord, selectDropdownValue, waitForLoadingToDisappear } from './common';
-import { fastFilter } from "./auth";
+import { expect } from '@playwright/test';
+import { changeAnyFieldInRegister, clearAllFilters, openRecord, fastFilter } from './registry';
+import { clickTabByText, waitForLoadingToDisappear } from './ui';
+import { fillAnyField, fillFieldByType, selectDropdownValue } from './fields';
+import { getRandomIndex } from './testData';
+
 import env from "./env";
 
+/** @typedef {{ name: string, inn: string, details: { title: string, fields: Record<string, string | number | boolean | undefined> }[] }} AccountData */
+
 export const pageAccountLocator = {
-    addBtn: '//*[@data-item-marker="SeparateModeAddRecordButton"]',
+    addBtn: '[data-item-marker="SeparateModeAddRecordButton"]',
 };
 
 export const newMiniPageAccount = {
-    innField: '//*[@data-item-marker="SmINN ИНН"]//input',
-    kppField: '//*[@data-item-marker="SmKPP КПП"]//input',
-    saveBtn: '//*[@data-item-marker="SaveEditButton"]',
+    innField: '[data-item-marker="SmINN ИНН"] input',
+    kppField: '[data-item-marker="SmKPP КПП"] input',
+    saveBtn: '[data-item-marker="SaveEditButton"]',
 };
 
 export const accountEditPage = {
-    taxType: '//*[contains(@data-item-marker, "Тип налогообложения")]//input',
-    promoAccounting: '//*[contains(@data-item-marker, "Учет извинительных промо")]//input',
-    idCompany: '//*[contains(@data-item-marker, "ID компании")]//input',
-    segmentManual: '//*[contains(@data-item-marker, "Сегмент (ручной)")]//input',
+    taxType: '[data-item-marker*="Тип налогообложения"] input',
+    promoAccounting: '[data-item-marker*="Учет извинительных промо"] input',
+    idCompany: '[data-item-marker*="ID компании"] input',
+    segmentManual: '[data-item-marker*="Сегмент (ручной)"] input',
 };
 
 export const taxType = ["ЕНВД", "ЕСХН", "НПД", "ОСНО", "ОСНО (без НДС)", "ПСН", "СРП", "УСН"];
@@ -27,7 +33,7 @@ export const segmentManual = ["HoReCa", "Оптовая и розничная т
 
 /**
  * Создает контрагента из реестра по заранее заданным параметрам
- *
+ * @param {import('@playwright/test').Page} page
  * @returns {Promise<void>}
  */
 export async function createAccountFromRegister(page) {
@@ -36,15 +42,15 @@ export async function createAccountFromRegister(page) {
     await page.locator(newMiniPageAccount.innField).fill(env.variables.contragentInn);
     await page.locator(newMiniPageAccount.kppField).click();
     await page.locator(newMiniPageAccount.kppField).fill(env.variables.contragentKpp);
-    await page.locator(newMiniPageAccount.saveBtn).click();
+    const save = page.locator(newMiniPageAccount.saveBtn);
+    await save.click();
+    await expect(save).toBeHidden();
 }
 
 /**
  * Переименовывает исходного контрагента в реестре и освобождает его ИНН, затем создаёт запись с исходным ИНН и открывает переименованную карточку для заполнения.
  * @param {import('@playwright/test').Page} page - Страница Playwright.
- * @param {Object} accountData - Данные контрагента.
- * @param {string} accountData.inn - Новый ИНН исходной записи.
- * @param {string} accountData.name - Новое название исходной записи.
+ * @param {AccountData} accountData - Данные контрагента.
  * @returns {Promise<void>}
  */
 export async function createNewAccount(page, accountData) {
@@ -52,7 +58,6 @@ export async function createNewAccount(page, accountData) {
     await changeAnyFieldInRegister(page, [env.variables.contragentName], 'ИНН', accountData.inn);
     await changeAnyFieldInRegister(page, [env.variables.contragentName], 'Название', accountData.name);
     await createAccountFromRegister(page);
-    await page.waitForLoadState("networkidle");
     await page.locator('[data-item-marker="ReloadButton"]').click();
     await clearAllFilters(page);
     await fastFilter(page, 'Название', accountData.name)
@@ -60,6 +65,7 @@ export async function createNewAccount(page, accountData) {
     await fillAccountData(page, accountData);
 }
 
+/** @param {string} title */
 function getDetailTab(title) {
     switch (title) {
         case 'Реквизиты':
@@ -81,7 +87,7 @@ function getDetailTab(title) {
  * – бренды и договоры.
  *
  * @param {import('playwright').Page} page - объект страницы Playwright.
- * @param {Object} accountData - данные контрагента (банк, БИК, счёт, телефон, адрес и т.д.).
+ * @param {AccountData} accountData - данные контрагента.
  * @returns {Promise<void>}
  */
 export async function fillAccountData(page, accountData) {
@@ -89,7 +95,7 @@ export async function fillAccountData(page, accountData) {
     await selectDropdownValue(page, accountEditPage.taxType, taxTypeName);
     const promoAccountingName = promoAccounting[getRandomIndex(promoAccounting)];
     await selectDropdownValue(page, accountEditPage.promoAccounting, promoAccountingName);
-    await fillField(page, page.locator(accountEditPage.idCompany),String(Date.now()).slice(-5));
+    await page.locator(accountEditPage.idCompany).fill(String(Date.now()).slice(-5));
     const segmentManualName = segmentManual[getRandomIndex(segmentManual)];
     await selectDropdownValue(page, accountEditPage.segmentManual, segmentManualName);
     await fillAnyField(page, 'Проверка ЕГРЮЛ/ЕГРИП пройдена', 'Да');
@@ -132,11 +138,11 @@ export async function createDetailRecord(page, detailTitle, fields) {
     for (const [marker, value] of Object.entries(fields)) {
         const input = detail
             .locator(`[data-item-marker$=" ${marker}"]`)
-            .locator('input')
-            .first();
+            .locator('input').filter({ visible: true });
         await fillFieldByType(page, input, value);
     }
-    await page.waitForLoadState("networkidle");
-    await page.locator('[data-item-marker="save"]').click();
+    const save = page.locator('[data-item-marker="save"]').filter({ visible: true });
+    await save.click();
+    await expect(save).toBeHidden();
     await waitForLoadingToDisappear(page);
 }

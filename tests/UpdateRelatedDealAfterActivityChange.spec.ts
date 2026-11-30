@@ -1,9 +1,10 @@
 import { test, expect } from '@playwright/test';
 import env from '../helpers/env';
-import { authLocators, goToWorkspace, loginAsUser, resetUserDefaultSettings, fastFilter, openElement } from '../helpers/auth';
+import { authLocators, goToWorkspace, loginAsUser, resetUserDefaultSettings } from '../helpers/auth';
+import { fastFilter, openElement } from '../helpers/registry';
 import { addNewDealFromReestr, dealsLocators } from '../helpers/deals';
 import { constructorLocators, createActionBuilder } from '../helpers/constructorActions';
-import { createActivityInNextSteps, completeActivityInNextSteps } from '../helpers/common';
+import { createActivityInNextSteps, completeActivityInNextSteps } from '../helpers/activities';
 
 const date = Date.now();
 
@@ -46,8 +47,8 @@ test.afterEach(async ({ page }) => {
     await test.step('Деактивация созданного правила', async () => {
         await goToWorkspace(page, authLocators.adminWorkspace, authLocators.constructorActions);
         await fastFilter(page, 'Название', actionBuilderData.name);
-        await openElement(page);
-        await page.locator(constructorLocators.activeCheckbox).click();
+        await openElement(page, actionBuilderData.name);
+        await page.locator(constructorLocators.activeCheckbox).uncheck();
         await page.getByText('Сохранить').click();
     });
 });
@@ -85,7 +86,7 @@ test('Test Case 338310: Пользователь изменяет запись �
     await test.step('Переход к созданной сделке', async () => {
         await goToWorkspace(page, authLocators.workSpaceB2b, authLocators.dealInB2b);
         await fastFilter(page, 'Название', dealData.dynamicName);
-        await openElement(page);
+        await openElement(page, dealData.dynamicName);
     });
 
     await test.step('Завершение активности в следующих шагах сделки', async () => {

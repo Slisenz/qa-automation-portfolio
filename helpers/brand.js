@@ -1,4 +1,4 @@
-import { fillAnyField } from './common';
+import { fillAnyField } from './fields';
 
 export const brandsLocators = {
     addBrand: '[data-item-marker="SeparateModeAddRecordButton"]',
